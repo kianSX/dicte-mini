@@ -24,7 +24,30 @@ def load_model(directory: Path):
 
     from faster_whisper import WhisperModel
 
-    return WhisperModel(str(directory.resolve()), device="cpu", compute_type="int8", local_files_only=True)
+    class SingleEncodeWhisperModel(WhisperModel):
+        # faster-whisper 1.2.1 encodes the first 30 s window for language detection and then
+        # encodes it again for decoding, although generate_segments accepts that first output.
+        _last_encoder_output = None
+        _language_encoder_output = None
+
+        def encode(self, features):
+            self._last_encoder_output = super().encode(features)
+            return self._last_encoder_output
+
+        def detect_language(self, *args, **kwargs):
+            self._language_encoder_output = None
+            result = super().detect_language(*args, **kwargs)
+            self._language_encoder_output = self._last_encoder_output
+            return result
+
+        def generate_segments(self, features, tokenizer, options, log_progress, encoder_output=None):
+            if encoder_output is None:
+                encoder_output = self._language_encoder_output
+            self._language_encoder_output = None
+            return super().generate_segments(features, tokenizer, options, log_progress, encoder_output)
+
+    return SingleEncodeWhisperModel(str(directory.resolve()), device="cpu", compute_type="int8",
+                                    local_files_only=True)
 
 
 def transcribe_pcm(model, pcm: bytes | bytearray, sample_rate: int) -> str:
