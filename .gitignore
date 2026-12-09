@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+models/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.log
+.env
+.env.*
